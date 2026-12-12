@@ -28,8 +28,10 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
 
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const hasGroup = groupName.trim().length > 0;
+  const hasGroup = groupName.trim().length > 0 || members.length > 0;
   const canAddExpense = hasGroup && members.length >= MIN_GROUP_MEMBERS;
 
   const memberIds = members.map((m) => m.id);
@@ -215,9 +217,12 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
+
     setSuccessMessage('');
+    setSubmitError('');
 
     if (!validate()) return;
 
@@ -233,15 +238,23 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
         ? memberIds
         : members.filter((m) => selectedParticipants.includes(m.id)).map((m) => m.id);
 
-    onAddExpense({
+    setIsSubmitting(true);
+    const result = await onAddExpense({
       description: description.trim(),
       amountPaise: expenseAmountPaise,
+      paidBy: contributions[0]?.memberId,
       contributions,
       category,
       date,
       splitType,
       participants,
     });
+    setIsSubmitting(false);
+
+    if (!result?.ok) {
+      setSubmitError(result?.error || 'Could not save expense. Please try again.');
+      return;
+    }
 
     // Reset form fields cleanly
     setDescription('');
@@ -254,7 +267,7 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
     setSplitType('equal');
     setCustomSelection(null);
     setErrors({});
-    setSuccessMessage('Expense recorded with contributions and group balances updated!');
+    setSuccessMessage('Expense saved to MongoDB and group balances updated!');
   };
 
   if (!canAddExpense) {
@@ -322,6 +335,13 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
         <div className="alert alert-success" role="status">
           <CheckCircle2 size={17} />
           <span>{successMessage}</span>
+        </div>
+      )}
+
+      {submitError && (
+        <div className="alert alert-warning" role="alert" style={{ marginBottom: '16px' }}>
+          <AlertCircle size={17} />
+          <span>{submitError}</span>
         </div>
       )}
 
@@ -614,10 +634,10 @@ function ExpenseForm({ groupName, members, onAddExpense, onGoToGroup }) {
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={expenseAmountPaise > 0 && !isContributionMatched}
+            disabled={isSubmitting || (expenseAmountPaise > 0 && !isContributionMatched)}
           >
             <PlusCircle size={17} />
-            <span>Add Expense</span>
+            <span>{isSubmitting ? 'Saving Expense...' : 'Add Expense'}</span>
           </button>
         </div>
       </form>

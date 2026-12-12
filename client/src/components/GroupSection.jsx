@@ -38,13 +38,16 @@ function GroupSection({
 
   const [memberInput, setMemberInput] = useState('');
   const [memberError, setMemberError] = useState('');
-  const [warningMessage, setWarningMessage] = useState('');
+  const [memberToRemove, setMemberToRemove] = useState(null);
+  const [removeError, setRemoveError] = useState('');
+
+  const [busyAction, setBusyAction] = useState('');
 
   const sectionRef = useRef(null);
   const createGroupInputRef = useRef(null);
   const addMemberInputRef = useRef(null);
 
-  const hasGroup = groupName.trim().length > 0;
+  const hasGroup = groupName.trim().length > 0 || members.length > 0;
   const isAtMaxMembers = members.length >= MAX_GROUP_MEMBERS;
 
   useEffect(() => {
@@ -76,15 +79,25 @@ function GroupSection({
     return expenseRefs + settlementRefs;
   };
 
-  const handleCreateSubmit = (event) => {
+  const handleCreateSubmit = async (event) => {
     event.preventDefault();
+    if (busyAction) return;
+
     const trimmed = newGroupInput.trim();
     if (!trimmed) {
       setGroupError('Please enter a group name (e.g., My Flat or Goa Trip).');
       return;
     }
+
     setGroupError('');
-    onCreateGroup(trimmed);
+    setBusyAction('create-group');
+    const result = await onCreateGroup(trimmed);
+    setBusyAction('');
+
+    if (!result?.ok) {
+      setGroupError(result?.error || 'Could not create group.');
+      return;
+    }
     setNewGroupInput('');
   };
 
@@ -94,21 +107,34 @@ function GroupSection({
     setIsEditingName(true);
   };
 
-  const handleRenameSubmit = (event) => {
+  const handleRenameSubmit = async (event) => {
     event.preventDefault();
+    if (busyAction) return;
+
     const trimmed = editedName.trim();
     if (!trimmed) {
       setGroupError('Group name cannot be empty.');
       return;
     }
-    onRenameGroup(trimmed);
+
+    setBusyAction('rename-group');
+    const result = await onRenameGroup(trimmed);
+    setBusyAction('');
+
+    if (!result?.ok) {
+      setGroupError(result?.error || 'Could not rename group.');
+      return;
+    }
+
     setGroupError('');
     setIsEditingName(false);
   };
 
-  const handleAddMemberSubmit = (event) => {
+  const handleAddMemberSubmit = async (event) => {
     event.preventDefault();
-    setWarningMessage('');
+    if (busyAction) return;
+
+    setRemoveError('');
     const trimmed = memberInput.trim();
 
     if (!trimmed) {
@@ -130,23 +156,51 @@ function GroupSection({
     }
 
     setMemberError('');
-    onAddMember(trimmed);
+    setBusyAction('add-member');
+    const result = await onAddMember(trimmed);
+    setBusyAction('');
+
+    if (!result?.ok) {
+      setMemberError(result?.error || 'Could not add person.');
+      return;
+    }
     setMemberInput('');
+  };
+
+  const executeRemoveMember = async (memberId) => {
+    if (busyAction) return;
+    setRemoveError('');
+    setBusyAction(`remove-${memberId}`);
+    const result = await onRemoveMember(memberId);
+    setBusyAction('');
+
+    if (!result?.ok) {
+      setRemoveError(result?.error || 'Could not remove person.');
+      return;
+    }
+    setMemberToRemove(null);
   };
 
   const handleRemoveClick = (member) => {
     setMemberError('');
+    setRemoveError('');
     const refCount = getMemberReferenceCount(member.id);
     if (refCount > 0) {
-      setWarningMessage(
-        `Cannot remove ${member.name} because they are linked to ${refCount} recorded ${
-          refCount === 1 ? 'transaction' : 'transactions'
-        }. Clear those records first to keep balances accurate.`
-      );
+      setMemberToRemove({ member, refCount });
       return;
     }
-    setWarningMessage('');
-    onRemoveMember(member.id);
+    executeRemoveMember(member.id);
+  };
+
+  const handleDemoGroupClick = async () => {
+    if (busyAction) return;
+    setGroupError('');
+    setBusyAction('demo-group');
+    const result = await onLoadDemoGroup();
+    setBusyAction('');
+    if (!result?.ok) {
+      setGroupError(result?.error || 'Failed to load demo group.');
+    }
   };
 
   // Empty state when no group exists yet
@@ -206,15 +260,16 @@ function GroupSection({
               className="form-input"
               placeholder="Enter group name (e.g., My Flat)"
               value={newGroupInput}
+              disabled={Boolean(busyAction)}
               onChange={(e) => {
                 setNewGroupInput(e.target.value);
                 if (groupError) setGroupError('');
               }}
               aria-label="Group name"
             />
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={Boolean(busyAction)}>
               <Users size={16} />
-              <span>Create Group</span>
+              <span>{busyAction === 'create-group' ? 'Creating...' : 'Create Group'}</span>
             </button>
           </form>
 
@@ -224,9 +279,18 @@ function GroupSection({
             <span>or</span>
           </div>
 
-          <button type="button" className="btn btn-secondary" onClick={onLoadDemoGroup}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={Boolean(busyAction)}
+            onClick={handleDemoGroupClick}
+          >
             <Sparkles size={16} />
-            <span>Load Demo Group (Aman, Riya &amp; Karan)</span>
+            <span>
+              {busyAction === 'demo-group'
+                ? 'Loading Demo Group...'
+                : 'Load Demo Group (Aman, Riya & Karan)'}
+            </span>
           </button>
         </div>
       </section>
@@ -252,6 +316,7 @@ function GroupSection({
                   type="text"
                   className="form-input form-input-sm"
                   value={editedName}
+                  disabled={busyAction === 'rename-group'}
                   onChange={(e) => {
                     setEditedName(e.target.value);
                     if (groupError) setGroupError('');
@@ -259,12 +324,18 @@ function GroupSection({
                   aria-label="Edit group name"
                   autoFocus
                 />
-                <button type="submit" className="icon-btn icon-btn-success" aria-label="Save name">
+                <button
+                  type="submit"
+                  className="icon-btn icon-btn-success"
+                  disabled={busyAction === 'rename-group'}
+                  aria-label="Save name"
+                >
                   <Check size={16} />
                 </button>
                 <button
                   type="button"
                   className="icon-btn"
+                  disabled={busyAction === 'rename-group'}
                   onClick={() => {
                     setIsEditingName(false);
                     setGroupError('');
@@ -276,7 +347,7 @@ function GroupSection({
               </form>
             ) : (
               <div className="group-title-row">
-                <h2 className="card-title">{groupName}</h2>
+                <h2 className="card-title">{groupName || 'My Group'}</h2>
                 <button
                   type="button"
                   className="icon-btn"
@@ -339,33 +410,60 @@ function GroupSection({
               : 'Add roommate or friend name (e.g., Rahul)'
           }
           value={memberInput}
-          disabled={isAtMaxMembers}
+          disabled={isAtMaxMembers || busyAction === 'add-member'}
           onChange={(e) => {
             setMemberInput(e.target.value);
             if (memberError) setMemberError('');
           }}
           aria-label="New member name"
         />
-        <button type="submit" className="btn btn-primary" disabled={isAtMaxMembers}>
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={isAtMaxMembers || busyAction === 'add-member'}
+        >
           <UserPlus size={16} />
-          <span>Add Member</span>
+          <span>{busyAction === 'add-member' ? 'Adding...' : 'Add Member'}</span>
         </button>
       </form>
 
       {memberError && <p className="form-error">{memberError}</p>}
+      {removeError && <p className="form-error">{removeError}</p>}
 
-      {warningMessage && (
-        <div className="alert alert-warning" role="alert">
-          <AlertTriangle size={17} />
-          <span>{warningMessage}</span>
-          <button
-            type="button"
-            className="alert-close"
-            onClick={() => setWarningMessage('')}
-            aria-label="Dismiss warning"
-          >
-            <X size={15} />
-          </button>
+      {memberToRemove && (
+        <div
+          className="confirm-banner"
+          style={{ marginTop: '14px', marginBottom: 0 }}
+          role="alertdialog"
+          aria-label="Confirm member deletion"
+        >
+          <div className="confirm-banner-text">
+            <AlertTriangle size={18} />
+            <span>
+              Delete <strong>{memberToRemove.member.name}</strong>? This will also permanently
+              remove {memberToRemove.refCount} linked{' '}
+              {memberToRemove.refCount === 1 ? 'transaction' : 'transactions'} from MongoDB and
+              recalculate balances.
+            </span>
+          </div>
+          <div className="confirm-banner-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={busyAction.startsWith('remove-')}
+              onClick={() => setMemberToRemove(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={busyAction.startsWith('remove-')}
+              onClick={() => executeRemoveMember(memberToRemove.member.id)}
+            >
+              {busyAction.startsWith('remove-') ? 'Deleting...' : 'Confirm Delete'}
+            </button>
+          </div>
         </div>
       )}
 

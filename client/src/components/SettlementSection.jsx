@@ -22,6 +22,7 @@ function SettlementSection({
   const [openPartialKey, setOpenPartialKey] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [paymentSuccess, setPaymentSuccess] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
 
   const memberNameMap = useMemo(() => {
     const map = {};
@@ -38,9 +39,12 @@ function SettlementSection({
     return [...settlementPayments].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [settlementPayments]);
 
-  const handleMarkFullPaid = (row) => {
+  const handleMarkFullPaid = async (row) => {
+    if (isRecording) return;
     setPaymentError('');
-    const result = onRecordSettlement(row.fromId, row.toId, row.remainingAmountPaise);
+    setIsRecording(true);
+    const result = await onRecordSettlement(row.fromId, row.toId, row.remainingAmountPaise);
+    setIsRecording(false);
     if (!result.ok) {
       setPaymentError(result.error);
       setPaymentSuccess('');
@@ -57,8 +61,9 @@ function SettlementSection({
     );
   };
 
-  const handlePartialSubmit = (event, row) => {
+  const handlePartialSubmit = async (event, row) => {
     event.preventDefault();
+    if (isRecording) return;
     setPaymentError('');
     setPaymentSuccess('');
 
@@ -77,7 +82,9 @@ function SettlementSection({
       return;
     }
 
-    const result = onRecordSettlement(row.fromId, row.toId, amountPaise);
+    setIsRecording(true);
+    const result = await onRecordSettlement(row.fromId, row.toId, amountPaise);
+    setIsRecording(false);
     if (!result.ok) {
       setPaymentError(result.error);
       return;
@@ -201,6 +208,7 @@ function SettlementSection({
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
+                        disabled={isRecording}
                         onClick={() => handleMarkFullPaid(row)}
                       >
                         <Check size={14} />
@@ -210,6 +218,7 @@ function SettlementSection({
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
+                        disabled={isRecording}
                         onClick={() => {
                           setPaymentError('');
                           setOpenPartialKey(isPartialOpen ? '' : row.pairKey);
@@ -250,8 +259,8 @@ function SettlementSection({
                           }
                         />
                       </div>
-                      <button type="submit" className="btn btn-primary btn-sm">
-                        Record Partial Payment
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={isRecording}>
+                        {isRecording ? 'Saving...' : 'Record Partial Payment'}
                       </button>
                     </div>
                   </form>

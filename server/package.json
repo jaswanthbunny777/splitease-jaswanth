@@ -1,0 +1,18 @@
+{
+  "name": "spliteasy-server",
+  "version": "1.0.0",
+  "description": "SplitEasy Week 2 Express and MongoDB backend",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node tests/api.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.10.0"
+  }
+}

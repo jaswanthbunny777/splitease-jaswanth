@@ -1,4 +1,4 @@
-import { Trash2, Calendar, Wallet, Users } from 'lucide-react';
+import { Trash2, Pencil, Calendar, Wallet, Users } from 'lucide-react';
 import { formatDisplayDate, formatINR } from '../utils/currency';
 import { CategoryIcon, CategoryBadge } from './CategoryBadge';
 
@@ -6,6 +6,7 @@ function ExpenseCard({
   expense,
   contributorsDisplay,
   sharesDisplay,
+  onRequestEdit,
   onRequestDelete,
 }) {
   return (
@@ -48,14 +49,27 @@ function ExpenseCard({
           </span>
         </div>
 
-        <button
-          type="button"
-          className="icon-btn icon-btn-danger"
-          onClick={() => onRequestDelete(expense)}
-          aria-label={`Delete ${expense.description}`}
-        >
-          <Trash2 size={16} />
-        </button>
+        <div className="action-icon-group">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => onRequestEdit(expense)}
+            aria-label={`Edit ${expense.description}`}
+            title="Edit expense"
+          >
+            <Pencil size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn icon-btn-danger"
+            onClick={() => onRequestDelete(expense)}
+            aria-label={`Delete ${expense.description}`}
+            title="Delete expense"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
       </div>
     </article>
   );
